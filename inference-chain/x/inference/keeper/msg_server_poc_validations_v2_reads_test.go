@@ -79,3 +79,22 @@ func TestSubmitPocValidationsV2ChecksEachModelOnce(t *testing.T) {
 	twoModels := gas("model-a", "model-b")
 	require.Equal(t, storetypes.KVGasConfig().HasCost, twoModels-sameModel)
 }
+
+// A signer with voting power in the row's model never needs the guardian lookup.
+func TestSubmitPocValidationsV2SkipsGuardianLookupForVoter(t *testing.T) {
+	k, ctx, targets := setupPocValidationsReads(t, testPoCModelID)
+	msg := &types.MsgSubmitPocValidationsV2{Creator: testutil.Validator, PocStageStartBlockHeight: 100}
+	for _, target := range targets {
+		msg.Validations = append(msg.Validations, &types.PoCValidationEntryV2{ParticipantAddress: target, ModelId: testPoCModelID, ValidatedWeight: 10})
+	}
+
+	var trace bytes.Buffer
+	ctx.MultiStore().SetTracer(&trace)
+	_, err := keeper.NewMsgServerImpl(k).SubmitPocValidationsV2(ctx, msg)
+	ctx.MultiStore().SetTracer(nil)
+	require.NoError(t, err)
+
+	key := append(types.KeyPrefix(types.GenesisOnlyDataKey), 0)
+	enc := base64.StdEncoding.EncodeToString(key)
+	require.NotContains(t, trace.String(), `"key":"`+enc+`"`)
+}

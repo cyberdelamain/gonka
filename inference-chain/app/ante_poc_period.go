@@ -402,7 +402,7 @@ func (d PocVoterEligibilityDecorator) checkVoterEligibility(
 		if validation == nil {
 			return inferencetypes.ErrInvalidModel
 		}
-		if eligibility.CanValidateModel(validation.ModelId) {
+		if !hasEligibleRow && eligibility.CanValidateModel(validation.ModelId) {
 			hasEligibleRow = true
 		}
 	}
