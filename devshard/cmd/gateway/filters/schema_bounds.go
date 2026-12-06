@@ -77,25 +77,38 @@ type SchemaBounds struct {
 type patternBudget struct {
 	limit int
 	bytes int
-	seen  map[string]struct{}
+	seen  map[string]int // pattern -> compile score
+	score int
 }
 
 func (b *patternBudget) admit(pattern string) (bool, error) {
 	if b == nil {
 		return true, nil
 	}
-	if _, repeated := b.seen[pattern]; repeated {
-		return false, nil
+	if score, repeated := b.seen[pattern]; repeated {
+		// xgrammar compiles each occurrence again.
+		return false, b.charge(score)
 	}
 	b.bytes += len(pattern)
 	if b.bytes > b.limit {
 		return false, fmt.Errorf("pattern budget exceeded: limit %d bytes", b.limit)
 	}
 	if b.seen == nil {
-		b.seen = make(map[string]struct{})
+		b.seen = make(map[string]int)
 	}
-	b.seen[pattern] = struct{}{}
+	b.seen[pattern] = 0
 	return true, nil
+}
+
+func (b *patternBudget) charge(score int) error {
+	if b == nil {
+		return nil
+	}
+	b.score += score
+	if b.score > maxRequestRepeatScore {
+		return fmt.Errorf("pattern compile budget exceeded: score %d over limit %d", b.score, maxRequestRepeatScore)
+	}
+	return nil
 }
 
 func validateRegexSyntax(pattern string) error {
@@ -246,7 +259,14 @@ func (b SchemaBounds) validateRegex(pattern, subject string, budget *patternBudg
 	if err := validateRegexSyntax(pattern); err != nil {
 		return fmt.Errorf("%s is not a valid regular expression: %w", subject, err)
 	}
-	return nil
+	score, err := checkRepeatRun(pattern)
+	if err != nil {
+		return fmt.Errorf("%s is too costly to compile: %w", subject, err)
+	}
+	if budget != nil {
+		budget.seen[pattern] = score
+	}
+	return budget.charge(score)
 }
 
 // ObjectBounds bounds an arbitrary nested JSON object, with no JSON-Schema semantics.
