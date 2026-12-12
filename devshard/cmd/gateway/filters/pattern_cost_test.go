@@ -115,3 +115,16 @@ func TestRepeatedPatternChargedPerField(t *testing.T) {
 		t.Fatalf("form fields: %v", err)
 	}
 }
+
+func TestLoopOverEmptyRejected(t *testing.T) {
+	for _, p := range []string{`^([^"\\]*)*$`, `^([^"\\]?)*$`, `^([^"\\]{0,3})*$`, `^([^"\\]*)+$`, `^(a|)*$`, `^([^"\\]*[^"\\]*){2,}$`} {
+		if _, err := checkRepeatRun(p); err == nil {
+			t.Errorf("%s: accepted", p)
+		}
+	}
+	for _, p := range []string{`^([^"\\]+)+$`, `^([^"\\]+|[^"\\])*$`, `^(ab?)*$`, `^\d{3}-\d{4}$`, `^([a-z]+(-[a-z]+)*)?$`} {
+		if _, err := checkRepeatRun(p); err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+}

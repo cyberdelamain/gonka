@@ -22,7 +22,59 @@ func patternScore(pattern string) (c repeatCount, err error) {
 	if err != nil {
 		return c, err
 	}
+	if loopOverEmpty(re) {
+		return c, fmt.Errorf("repeat over a group that can match empty")
+	}
 	return countRepeats(re, 1), nil
+}
+
+// loopOverEmpty reports an unbounded repeat of a body that can match empty, like (a?)*:
+// xgrammar 0.2.3 keeps every split alive and the per-token mask grows each step.
+func loopOverEmpty(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpStar, syntax.OpPlus:
+		if nullable(re.Sub[0]) {
+			return true
+		}
+	case syntax.OpRepeat:
+		if re.Max < 0 && nullable(re.Sub[0]) {
+			return true
+		}
+	}
+	for _, sub := range re.Sub {
+		if loopOverEmpty(sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func nullable(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpLiteral:
+		return len(re.Rune) == 0
+	case syntax.OpCharClass, syntax.OpAnyChar, syntax.OpAnyCharNotNL, syntax.OpNoMatch:
+		return false
+	case syntax.OpStar, syntax.OpQuest:
+		return true
+	case syntax.OpRepeat:
+		return re.Min == 0 || nullable(re.Sub[0])
+	case syntax.OpAlternate:
+		for _, sub := range re.Sub {
+			if nullable(sub) {
+				return true
+			}
+		}
+		return false
+	case syntax.OpPlus, syntax.OpCapture, syntax.OpConcat:
+		for _, sub := range re.Sub {
+			if !nullable(sub) {
+				return false
+			}
+		}
+		return true
+	}
+	return true // empty match and anchors
 }
 
 // plain counts classes outside repeats (literals compile for free): cheap per
