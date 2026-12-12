@@ -128,3 +128,13 @@ func TestLoopOverEmptyRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestStructuredOutputsRegexRepeatRunRejected(t *testing.T) {
+	err := validStructuredOutputsPattern(`^[^"\\]{0,60}[^"\\]{0,61}[^"\\]{0,62}[^"\\]{0,63}[^"\\]{0,64}[^"\\]{0,65}[^"\\]{0,66}[^"\\]{300}$`, 512, "regex", &patternBudget{limit: 4096})
+	if err == nil || !strings.Contains(err.Error(), "too costly to compile") {
+		t.Fatalf("got %v", err)
+	}
+	if err := validStructuredOutputsPattern(`^[A-Za-z]{1,50} [A-Za-z]{1,50}$`, 512, "regex", &patternBudget{limit: 4096}); err != nil {
+		t.Fatal(err)
+	}
+}

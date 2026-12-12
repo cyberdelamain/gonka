@@ -143,6 +143,20 @@ func validStructuredOutputsPattern(value any, maxLen int, fieldName string, budg
 	if err := validateRegexSyntax(pattern); err != nil {
 		return Reject("structured_outputs.%s: must compile as a regex: %v", fieldName, err)
 	}
+	if fieldName != "regex" {
+		// vLLM does not read whitespace_pattern, so nothing compiles it.
+		return nil
+	}
+	score, err := checkRepeatRun(pattern)
+	if err != nil {
+		return Reject("structured_outputs.regex: too costly to compile: %v", err)
+	}
+	if budget != nil {
+		budget.seen[pattern] = score
+	}
+	if err := budget.charge(score); err != nil {
+		return Reject("structured_outputs.regex: %v", err)
+	}
 	return nil
 }
 
